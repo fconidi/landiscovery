@@ -60,6 +60,11 @@ refused. Privileged steps request authorization through polkit. Without it,
 some fields may be unavailable and the result is marked as reduced. **Cancel**
 stops an active scan and keeps the partial result distinct from a complete one.
 
+Select **Visualize ranges** to inspect the entered IPv4 and IPv6 target ranges
+before scanning. The preview marks duplicate and contained ranges, and
+distinguishes adjacent ranges that do not overlap. It does not start a scan or
+change the target list.
+
 Use **History** to reopen or export a scan, **Compare** to inspect changes,
 **Inventory** to edit device notes, and **Security** to review findings. The
 **Columns** button controls which host details are visible in the results table.

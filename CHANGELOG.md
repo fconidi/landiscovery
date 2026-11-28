@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Add a visual preview for IPv4 and IPv6 target ranges, including duplicate, contained and adjacent ranges.
+
 ## 1.0.4
 
 - Add a Delete button to the Inventory tab to remove a saved device after confirmation.

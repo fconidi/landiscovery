@@ -18,6 +18,7 @@ from .mapview import MapView
 from .helper import MIN_PREFIX_V4
 from .models import ScanResult, open_ports, service_summary
 from .profiles import ProfileStore, default_profiles_path
+from .range_dialog import show_range_dialog
 from .store import Store
 from .targets import TargetError, check_scope, parse_targets
 from .views import DiffRows, sorted_findings
@@ -154,6 +155,10 @@ def main() -> int:
             self.targets.set_tooltip_text(_("Enter an IP address or network range"))
             self.targets.set_activates_default(True)
             controls.pack_start(self.targets, True, True, 0)
+            self.range_button = Gtk.Button(label=_("Visualize ranges"))
+            self.range_button.set_tooltip_text(_("Preview target address ranges and overlaps"))
+            self.range_button.connect("clicked", self._show_target_ranges)
+            controls.pack_start(self.range_button, False, False, 0)
             self.profile = Gtk.ComboBoxText()
             for name in self.profiles:
                 self.profile.append_text(name)
@@ -503,6 +508,9 @@ def main() -> int:
                                        buttons=Gtk.ButtonsType.OK, text=text)
             dialog.run()
             dialog.destroy()
+
+        def _show_target_ranges(self, *_args):
+            show_range_dialog(self, self.targets.get_text())
 
         def _confirm(self, text):
             dialog = Gtk.MessageDialog(transient_for=self, modal=True,

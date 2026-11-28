@@ -12,7 +12,8 @@ from pathlib import Path
 MODULES = ("__init__.py", "actions.py", "app.py", "cli.py", "compare.py",
            "discovery.py", "engine.py", "export.py", "helper.py", "i18n.py",
            "mapview.py", "models.py", "nmapxml.py", "oui.py", "profiles.py",
-           "runner.py", "security.py", "store.py", "targets.py", "topology.py",
+           "range_dialog.py", "range_model.py", "rangeview.py", "runner.py",
+           "security.py", "store.py", "targets.py", "topology.py",
            "views.py", "icon.svg", "style.css")
 
 

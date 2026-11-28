@@ -30,19 +30,24 @@ class ScopeCheck:
     allowed: bool = True
 
 
-def parse_targets(text: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+def parse_target_tokens(text: str) -> list[tuple[str, ipaddress.IPv4Network | ipaddress.IPv6Network]]:
+    """Parse targets while preserving each user's original token."""
     tokens = [t for t in _SEPARATORS.split(text or "") if t]
     if not tokens:
         raise TargetError("no target given")
-    nets = []
+    parsed = []
     for tok in tokens:
         if tok.startswith("-") or not _ALLOWED.match(tok):
             raise TargetError(f"invalid target: {tok!r}")
         try:
-            nets.append(ipaddress.ip_network(tok, strict=False))
+            parsed.append((tok, ipaddress.ip_network(tok, strict=False)))
         except ValueError as exc:
             raise TargetError(f"invalid target: {tok!r}") from exc
-    return nets
+    return parsed
+
+
+def parse_targets(text: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    return [network for _, network in parse_target_tokens(text)]
 
 
 def _is_private(net) -> bool:

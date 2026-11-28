@@ -3,7 +3,8 @@ import pytest
 
 from landiscovery.wifi_view import (BAND_RANGES, footprint_geometry, frequency_ticks,
                                     plot_region, plot_x, plot_y, _numeric_sort_key,
-                                    _channel_estimate, _scan_age_seconds)
+                                    _channel_estimate, _scan_age_seconds,
+                                    _preferred_selection, _access_point_selected)
 from landiscovery.wifi_scan import AccessPoint
 
 
@@ -42,6 +43,15 @@ def test_twenty_mhz_footprint_is_centered_and_signal_bounded():
     assert base == region.bottom
 
 
+def test_reported_access_point_bandwidth_shapes_the_plotted_footprint():
+    ap = AccessPoint("Wide", "AA:BB", 5180, 70, bandwidth_mhz=80)
+    region = plot_region(1000, 360)
+    x0, x1, _peak, _base = footprint_geometry(
+        ap.plot_center_mhz, ap.strength, "5 GHz", region, ap.plot_width_mhz)
+    narrow = footprint_geometry(5180, 70, "5 GHz", region, 20)
+    assert x1 - x0 == pytest.approx(4 * (narrow[1] - narrow[0]))
+
+
 def test_small_allocation_still_has_a_valid_non_inverted_region():
     region = plot_region(2, 2)
     assert region.left < region.right
@@ -69,6 +79,8 @@ def test_connected_ap_is_visible_but_excluded_from_channel_overlap_estimate():
         (neighbor,), "2.4 GHz")
     only_connected = AccessPoint("Mine", "CC:CC", 5220, 90, connected=True)
     assert "Only the connected AP" in _channel_estimate((only_connected,), "5 GHz")
+    weak = AccessPoint("Other", "DD:DD", 5180, 0)
+    assert "All candidate channels" in _channel_estimate((weak,), "5 GHz")
 
 
 def test_scan_age_uses_networkmanagers_boottime_milliseconds(monkeypatch):
@@ -76,3 +88,17 @@ def test_scan_age_uses_networkmanagers_boottime_milliseconds(monkeypatch):
     monkeypatch.setattr(wifi_view.time, "clock_gettime", lambda _clock: 125.0)
     assert _scan_age_seconds(100_000) == 25
     assert _scan_age_seconds(-1) is None
+
+
+def test_refresh_preserves_selected_access_point_after_sort_order_changes():
+    first = AccessPoint("A", "AA", 2412, 50)
+    active = AccessPoint("B", "BB", 5220, 50, connected=True)
+    selected = active.selection_key
+    assert _preferred_selection((first, active), selected) == selected
+    assert _preferred_selection((first, active), ("missing", 2412)) == active.selection_key
+
+
+def test_plot_selection_uses_dbus_identity_and_bssid_key_consistently():
+    active = AccessPoint("TestNet-5G", "02:00:00:00:00:01", 5220, 53,
+                         connected=True, identity="/org/freedesktop/NetworkManager/AccessPoint/1")
+    assert _access_point_selected(active, active.selection_key)

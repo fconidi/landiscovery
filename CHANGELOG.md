@@ -2,8 +2,8 @@
 
 ## 1.0.6
 
-- Add a nearby Wi-Fi channel view with access point charts, signal levels and estimated channel overlap.
-- Show the connected access point first and highlight it in its band chart; refresh requests a NetworkManager Wi-Fi scan.
+- Add a nearby Wi-Fi channel view with access point tables, signal charts and bandwidth-aware overlap estimates; mark DFS candidates.
+- Show and highlight the connected access point first; the explicit refresh requests a NetworkManager Wi-Fi scan.
 
 ## 1.0.5
 

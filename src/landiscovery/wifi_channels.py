@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Iterable
 
 
@@ -36,6 +37,52 @@ def channel_for_frequency(frequency_mhz: int) -> ChannelInfo | None:
     return ChannelInfo(band, channel, frequency_mhz)
 
 
+def channel_center_frequency(frequency_mhz: int, bandwidth_mhz: int | None) -> int:
+    """Infer a bonded-channel center when standard channel blocks identify it.
+
+    NetworkManager exposes the primary frequency and bandwidth but not always
+    the bonded center. For 5/6 GHz standard blocks, derive the center from the
+    primary channel. Otherwise retain the primary frequency as an explicitly
+    illustrative center.
+    """
+    info = channel_for_frequency(int(frequency_mhz))
+    width = max(20, min(320, int(bandwidth_mhz or 20)))
+    if info is None or width == 20:
+        return int(frequency_mhz)
+    if info.band == "5 GHz":
+        blocks = {
+            40: ((36, 40), (44, 48), (52, 56), (60, 64), (100, 104),
+                 (108, 112), (116, 120), (124, 128), (132, 136), (140, 144),
+                 (149, 153), (157, 161), (165, 169), (173, 177)),
+            80: ((36, 40, 44, 48), (52, 56, 60, 64), (100, 104, 108, 112),
+                 (116, 120, 124, 128), (132, 136, 140, 144),
+                 (149, 153, 157, 161), (165, 169, 173, 177)),
+            160: ((36, 40, 44, 48, 52, 56, 60, 64),
+                  (100, 104, 108, 112, 116, 120, 124, 128),
+                  (149, 153, 157, 161, 165, 169, 173, 177)),
+        }
+        for block in blocks.get(width, ()):
+            if info.channel in block:
+                return round(sum(5000 + 5 * channel for channel in block) / len(block))
+        return int(frequency_mhz)
+    if info.band == "6 GHz" and width == 320:
+        centers = (31, 63, 95, 127, 159, 191)
+        matches = [center for center in centers
+                   if center - 30 <= info.channel <= center + 30 and
+                   center - 30 >= 1 and center + 30 <= 233]
+        if len(matches) == 1:
+            return 5950 + 5 * matches[0]
+        # 320 MHz blocks overlap, so a primary channel can be ambiguous.
+        return int(frequency_mhz)
+    if info.band == "6 GHz" and width in (40, 80, 160):
+        subchannels = width // 20
+        stride = subchannels * 4
+        first = ((info.channel - 1) // stride) * stride + 1
+        block = tuple(first + 4 * offset for offset in range(subchannels))
+        return round(sum(5950 + 5 * channel for channel in block) / len(block))
+    return int(frequency_mhz)
+
+
 def signal_quality(strength: int) -> int:
     """Normalize NetworkManager's percent value, never a dBm value."""
     return max(0, min(100, int(strength)))
@@ -47,34 +94,41 @@ class ChannelEstimate:
     channel: int
     score: float
     tied: bool = False
+    dfs: bool = False
 
 
-def score_channels(frequencies_mhz: Iterable[int], *, band: str) -> list[ChannelEstimate]:
-    """Rank legal-looking candidate channel numbers by estimated 20 MHz overlap.
+def score_channels(frequencies_mhz: Iterable[int | tuple[int, int] | tuple[int, int, int]],
+                   *, band: str) -> list[ChannelEstimate]:
+    """Rank candidate channels by estimated frequency overlap.
 
-    Each observed BSS is represented as a 20 MHz interval centered on its primary
-    frequency. Score is the sum of overlap MHz weighted by the BSS's signal percent
-    when supplied as ``(frequency, strength)`` pairs; bare frequencies use weight 1.
-    Results are estimates only and do not account for local regulations or router
-    capabilities.
+    Each observed BSS uses its reported bandwidth, or 20 MHz if unknown, centered
+    on its primary frequency. Score is overlap MHz weighted by signal percent when
+    supplied as ``(frequency, strength[, bandwidth])`` tuples; bare frequencies
+    use weight 1. Results are estimates only and do not account for local
+    regulations, router capabilities or the true bonded-channel center.
     """
     candidates = _candidate_frequencies(band)
-    observed: list[tuple[int, float]] = []
+    observed: list[tuple[int, float, int]] = []
     for item in frequencies_mhz:
         if isinstance(item, (tuple, list)):
-            freq, strength = item
-            observed.append((int(freq), signal_quality(strength) / 100.0))
+            freq, strength = item[:2]
+            width = max(20, min(320, int(item[2]))) if len(item) > 2 and item[2] else 20
+            center = channel_center_frequency(int(freq), width)
+            observed.append((center, signal_quality(strength) / 100.0, width))
         else:
-            observed.append((int(item), 1.0))
+            observed.append((channel_center_frequency(int(item), 20), 1.0, 20))
     ranked = []
     for channel, center in candidates:
         lo, hi = center - 10, center + 10
-        score = sum(max(0, min(hi, f + 10) - max(lo, f - 10)) * weight
-                    for f, weight in observed)
+        score = sum(max(0, min(hi, f + width / 2) - max(lo, f - width / 2)) * weight
+                    for f, weight, width in observed)
         ranked.append((channel, score))
     minimum = min((score for _, score in ranked), default=0)
-    return [ChannelEstimate(band, channel, score, score == minimum and
-                            sum(s == minimum for _, s in ranked) > 1)
+    tied = sum(math.isclose(score, minimum, rel_tol=1e-12, abs_tol=1e-9)
+               for _, score in ranked) > 1
+    return [ChannelEstimate(band, channel, score,
+                            math.isclose(score, minimum, rel_tol=1e-12, abs_tol=1e-9) and tied,
+                            band == "5 GHz" and 52 <= channel <= 144)
             for channel, score in ranked]
 
 

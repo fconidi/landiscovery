@@ -65,7 +65,7 @@ def main(argv=None) -> int:
             "Maintainer: Franco Conidi <fconidi@gmail.com>\n"
             "Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-3.0, "
             "python3-gi-cairo, nmap, arp-scan, polkitd | policykit-1\n"
-            "Recommends: avahi-utils, snmp\n"
+            "Recommends: avahi-utils, network-manager, snmp\n"
             "Description: Discover hosts, services and inferred network paths\n"
             " LAN Discovery provides a graphical network scanner with history,\n"
             " inventory, comparison and export.\n", encoding="utf-8")

@@ -19,7 +19,7 @@ def test_normalizes_nm_properties_and_clamps_percent_strength():
                                  "LastSeen": 42})
     assert (ap.ssid, ap.bssid, ap.frequency_mhz, ap.strength) == (
         "Hi", "AA:BB:CC:DD:EE:FF", 5180, 100)
-    assert ap.bandwidth_mhz == 80 and ap.last_seen == 42 and ap.plot_width_mhz == 20
+    assert ap.bandwidth_mhz == 80 and ap.last_seen == 42 and ap.plot_width_mhz == 80
 
 
 def test_deduplicates_bssid_frequency_pairs_but_keeps_distinct_bss_and_same_ssid():
@@ -42,10 +42,17 @@ def test_connected_access_point_is_marked_and_listed_first():
     points = normalize_access_points([
         {"Ssid": b"Other", "HwAddress": "00:00:00:00:00:01", "Frequency": 2412,
          "Strength": 80},
-        {"Ssid": b"ASUS-5G", "HwAddress": "00:00:00:00:00:02", "Frequency": 5220,
+        {"Ssid": b"TestNet-5G", "HwAddress": "02:00:00:00:00:02", "Frequency": 5220,
          "Strength": 55, "Connected": True},
     ])
-    assert points[0].ssid == "ASUS-5G" and points[0].connected
+    assert points[0].ssid == "TestNet-5G" and points[0].connected
+
+
+def test_distinct_access_points_without_bssid_are_not_collapsed():
+    raw = {"Ssid": b"Hidden", "Frequency": 2412, "Strength": 30}
+    points = normalize_access_points([raw, raw])
+    assert len(points) == 2
+    assert points[0].selection_key != points[1].selection_key
 
 
 def test_refresh_requests_interactive_networkmanager_authorization():
@@ -129,7 +136,7 @@ def test_refresh_rejects_zero_or_unknown_last_scan_timestamp():
 
     result = FakeWifi().refresh()
     assert result.status == "refresh-error" and result.stale
-    assert "timed out" in result.error
+    assert "timeout" in result.error
 
 
 def test_snapshot_no_data_and_stale_refresh_failure_are_distinct():

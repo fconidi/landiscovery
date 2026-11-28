@@ -69,11 +69,14 @@ Open **Wi-Fi channels** to view nearby access points discovered by
 NetworkManager. The table lists each BSSID, band, channel, signal percentage and
 reported bandwidth; selecting a row highlights that access point in its band
 chart. The initial view reads NetworkManager's current cache. **Refresh** asks
-NetworkManager to scan again and may request system authorization. The
-connected access point remains visible but is excluded from the channel overlap
-estimate. The estimate uses only other access points received at the current
-location; it does not measure airtime or noise, and it never changes router
-settings. Check channel availability in the router because supported and
+NetworkManager to scan again and may request system authorization. Reported
+channel width shapes the chart and overlap estimate. Standard bonded centers
+are inferred when possible; otherwise the plot uses 20 MHz centered on the
+primary frequency. The actual bonded-channel center may differ. The connected
+access point remains visible but is excluded from the estimate, which uses only
+other access points received at the current location. It does not measure
+airtime or noise, and it never changes router settings. DFS channels are
+marked; check channel availability in the router because supported and
 permitted channels vary.
 
 Use **History** to reopen or export a scan, **Compare** to inspect changes,

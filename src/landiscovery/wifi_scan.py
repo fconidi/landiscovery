@@ -1,9 +1,11 @@
 """Read nearby Wi-Fi BSS data from NetworkManager without changing connections."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import time
 from typing import Any, Callable, Iterable
+
+from .wifi_channels import channel_center_frequency
 
 
 @dataclass(frozen=True)
@@ -15,11 +17,20 @@ class AccessPoint:
     bandwidth_mhz: int | None = None
     last_seen: int | None = None
     connected: bool = False
+    identity: str = ""
 
     @property
     def plot_width_mhz(self) -> int:
-        """Illustrative primary-channel width; NM may not expose channel centers."""
-        return 20
+        """Reported width or 20 MHz, centered illustratively on primary frequency."""
+        return max(20, min(320, self.bandwidth_mhz or 20))
+
+    @property
+    def selection_key(self) -> tuple[str, int]:
+        return (self.identity or self.bssid, self.frequency_mhz)
+
+    @property
+    def plot_center_mhz(self) -> int:
+        return channel_center_frequency(self.frequency_mhz, self.bandwidth_mhz)
 
 
 @dataclass(frozen=True)
@@ -62,23 +73,30 @@ def normalize_access_point(properties: dict[str, Any]) -> AccessPoint:
     strength = max(0, min(100, _integer(properties.get("Strength", properties.get("strength", 0)))))
     width = _integer(properties.get("Bandwidth", properties.get("BandwidthMHz", 0))) or None
     last_seen = _integer(properties.get("LastSeen", 0))
+    identity = str(properties.get("Identity", properties.get("identity", ""))).strip()
     return AccessPoint(decode_ssid(raw_ssid), bssid, freq, strength, width,
                        last_seen if last_seen else None,
-                       bool(properties.get("Connected", properties.get("connected", False))))
+                       bool(properties.get("Connected", properties.get("connected", False))),
+                       identity)
 
 
 def normalize_access_points(raw_points: Iterable[dict[str, Any]]) -> tuple[AccessPoint, ...]:
     """Deduplicate BSSs by BSSID, retaining the freshest/highest quality record."""
     by_bssid: dict[tuple[str, int], AccessPoint] = {}
-    for raw in raw_points:
+    anonymous = []
+    for index, raw in enumerate(raw_points):
         ap = normalize_access_point(raw)
-        key = (ap.bssid, ap.frequency_mhz) if ap.bssid else (f"{ap.ssid}", ap.frequency_mhz)
+        if not ap.bssid and not ap.identity:
+            anonymous.append(replace(ap, identity=f"anonymous:{index}"))
+            continue
+        key = (ap.bssid or ap.identity, ap.frequency_mhz)
         previous = by_bssid.get(key)
         if previous is None or (ap.connected, ap.last_seen or 0, ap.strength) > (
                 previous.connected, previous.last_seen or 0, previous.strength):
             by_bssid[key] = ap
-    return tuple(sorted(by_bssid.values(), key=lambda ap: (not ap.connected, ap.frequency_mhz,
-                                                           ap.ssid, ap.bssid)))
+    return tuple(sorted([*by_bssid.values(), *anonymous],
+                        key=lambda ap: (not ap.connected, ap.frequency_mhz,
+                                        ap.ssid, ap.bssid, ap.identity)))
 
 
 def snapshot_from_raw(raw_points: Iterable[dict[str, Any]], *, interface: str = "",
@@ -128,8 +146,6 @@ class NetworkManagerWifi:
             # NetworkManager may have more than one Wi-Fi device and its active
             # device can change while a scan is in progress.
             cached = self._read_device(conn, device, interface)
-            if cached.status in {"unavailable", "no-interface"}:
-                return cached
             initial = cached.last_scan
             # Ask NetworkManager to use its normal PolicyKit authorization
             # flow. This is only reached after the user presses Refresh;
@@ -153,8 +169,16 @@ class NetworkManagerWifi:
             self._cache = WifiSnapshot("no-interface")
             return self._cache
         except Exception as exc:
+            text = str(exc)
+            lowered = text.lower()
+            if "notauthorized" in lowered or "not authorized" in lowered or "permissiondenied" in lowered:
+                text = "NetworkManager requires system authorization to scan Wi-Fi."
+            elif "notallowed" in lowered or "not allowed" in lowered or "busy" in lowered:
+                text = "NetworkManager cannot scan Wi-Fi right now; wait briefly and try again."
+            elif isinstance(exc, TimeoutError):
+                text = "NetworkManager did not complete the Wi-Fi scan before the timeout."
             self._cache = WifiSnapshot("refresh-error", cached.interface, cached.access_points,
-                                       cached.last_scan, True, str(exc))
+                                       cached.last_scan, True, text)
             return self._cache
 
     def _read_device(self, connection, device, interface):
@@ -165,6 +189,7 @@ class NetworkManagerWifi:
             properties = self._all_props(connection, path,
                                          "org.freedesktop.NetworkManager.AccessPoint")
             properties["Connected"] = path == active_ap
+            properties["Identity"] = str(path)
             raw.append(properties)
         last_scan = _integer(self._prop(connection, device, self.WIFI, "LastScan"))
         return snapshot_from_raw(raw, interface=interface, last_scan=last_scan,

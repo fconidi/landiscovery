@@ -119,7 +119,7 @@ if Gtk is not None:
 
         @classmethod
         def _color(cls, point: AccessPoint):
-            key = point.bssid or f"{point.ssid}:{point.frequency_mhz}"
+            key = point.identity or point.bssid or f"{point.ssid}:{point.frequency_mhz}"
             return cls.COLORS[sum((i + 1) * ord(c) for i, c in enumerate(key)) % len(cls.COLORS)]
 
         def _draw(self, _widget, cr):
@@ -167,11 +167,11 @@ if Gtk is not None:
                       if classify_frequency(point.frequency_mhz) == self.band]
             for point in points:
                 x0, x1, peak, base = footprint_geometry(
-                    point.frequency_mhz, point.strength, self.band, region,
+                    point.plot_center_mhz, point.strength, self.band, region,
                     point.plot_width_mhz)
                 center = (x0 + x1) / 2.0
                 r, g, b = self._color(point)
-                selected = (point.bssid, point.frequency_mhz) == self.selected_key
+                selected = _access_point_selected(point, self.selected_key)
                 cr.move_to(x0, base)
                 cr.line_to(center, peak)
                 cr.line_to(x1, base)
@@ -222,8 +222,9 @@ if Gtk is not None:
             self.status_label.get_style_context().add_class("scan-status")
             self.pack_start(self.status_label, False, False, 0)
             self.caveat = Gtk.Label(
-                label=_("Channel widths are illustrative 20 MHz footprints centered on each primary frequency; "
-                        "the bonded-channel center is not reported here."),
+                label=_("Channel footprints use the reported bandwidth, or 20 MHz if unknown, and are "
+                        "centered on an inferred standard block when possible. Otherwise the primary "
+                        "frequency is used because the bonded-channel center is not reported here."),
                 xalign=0, wrap=True)
             self.pack_start(self.caveat, False, False, 0)
 
@@ -240,7 +241,7 @@ if Gtk is not None:
                 estimate_note = Gtk.Label(
                     label=_("Estimate uses only APs received by this adapter at this location and "
                             "weights overlap by reported signal percent. The connected AP is shown but "
-                            "excluded from this estimate. It does not measure airtime, "
+                            "excluded from this estimate. DFS candidates are marked. It does not measure airtime, "
                             "noise, or signals not decoded, and it does not configure the router. "
                             "Channel availability depends on router support and local regulations; "
                             "check the router settings."), xalign=0, wrap=True)
@@ -307,13 +308,14 @@ if Gtk is not None:
             self._refreshing = False
             self.refresh_button.set_sensitive(True)
             self.snapshot = snapshot
+            previous_key = self._selected_key()
             self._rows.clear()
             for point in snapshot.access_points:
                 info = channel_for_frequency(point.frequency_mhz)
                 channel = str(info.channel) if info else "—"
                 band = info.band if info else _("Unknown")
                 ssid = point.ssid + (" · " + _("Connected") if point.connected else "")
-                self._rows.append((point.bssid, ssid, point.bssid or "—", channel,
+                self._rows.append((point.selection_key[0], ssid, point.bssid or "—", channel,
                                    str(point.frequency_mhz), f"{point.strength}%",
                                    str(point.bandwidth_mhz) if point.bandwidth_mhz else "—", band))
             has_six_ghz = any(classify_frequency(ap.frequency_mhz) == "6 GHz"
@@ -328,11 +330,10 @@ if Gtk is not None:
                 page, _tab = self._band_widgets["6 GHz"]
                 self.notebook.remove_page(self.notebook.page_num(page))
                 self._six_page_present = False
+            preferred_key = _preferred_selection(snapshot.access_points, previous_key)
+            if preferred_key is not None:
+                self._select_key(preferred_key)
             selected = self._selected_key()
-            connected = next((ap for ap in snapshot.access_points if ap.connected), None)
-            if selected == ("", 0) and connected:
-                self._select_key((connected.bssid, connected.frequency_mhz))
-                selected = self._selected_key()
             for band, (graph, estimate) in self._band_pages.items():
                 graph.update(snapshot.access_points, selected)
                 estimate.set_text(_channel_estimate(snapshot.access_points, band))
@@ -365,7 +366,7 @@ if Gtk is not None:
             model, tree_iter = selection.get_selected()
             selected = (model[tree_iter][0], int(model[tree_iter][4])) if tree_iter is not None else ("", 0)
             point = next((ap for ap in self.snapshot.access_points
-                          if (ap.bssid, ap.frequency_mhz) == selected), None)
+                          if ap.selection_key == selected), None)
             if point:
                 band = classify_frequency(point.frequency_mhz)
                 if band in BANDS:
@@ -403,7 +404,13 @@ def _snapshot_message(snapshot: WifiSnapshot) -> str:
             else:
                 text += " " + _("Last completed scan: about {age} minutes ago.").format(age=age // 60)
     if snapshot.error:
-        text += " " + snapshot.error
+        if snapshot.error in {
+                "NetworkManager requires system authorization to scan Wi-Fi.",
+                "NetworkManager cannot scan Wi-Fi right now; wait briefly and try again.",
+                "NetworkManager did not complete the Wi-Fi scan before the timeout."}:
+            text += " " + _(snapshot.error)
+        else:
+            text += " " + _("Wi-Fi scan failed: {error}").format(error=snapshot.error)
     return " · ".join(part for part in (text, interface) if part)
 
 
@@ -412,12 +419,16 @@ def _channel_estimate(access_points: tuple[AccessPoint, ...], band: str) -> str:
                    if classify_frequency(ap.frequency_mhz) == band]
     if not band_points:
         return _("No APs from this band were received here; there is no local channel estimate.")
-    observed = [(ap.frequency_mhz, ap.strength) for ap in band_points if not ap.connected]
+    observed = [(ap.frequency_mhz, ap.strength, ap.plot_width_mhz)
+                for ap in band_points if not ap.connected]
     if not observed:
         return _("Only the connected AP was received in this band; there is no neighboring-channel estimate.")
     estimates = score_channels(observed, band=band)
-    best = min(item.score for item in estimates)
-    channels = [str(item.channel) for item in estimates if item.score == best]
+    if all(item.tied for item in estimates):
+        return _("All candidate channels have the same estimated overlap.")
+    lowest = ([item for item in estimates if item.tied] if any(item.tied for item in estimates)
+              else [min(estimates, key=lambda item: item.score)])
+    channels = [str(item.channel) + (_(" (DFS)") if item.dfs else "") for item in lowest]
     tie = len(channels) > 1
     suffix = _(" (tie)") if tie else ""
     return _("Lowest estimated overlap: channel(s) {channels}{suffix}").format(
@@ -435,6 +446,18 @@ def _scan_age_seconds(last_scan: int | None) -> int | None:
         return None
     clock = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)
     return max(0, int(time.clock_gettime(clock) - last_scan / 1_000))
+
+
+def _preferred_selection(access_points: tuple[AccessPoint, ...], current_key):
+    keys = {ap.selection_key for ap in access_points}
+    if current_key in keys:
+        return current_key
+    connected = next((ap for ap in access_points if ap.connected), None)
+    return connected.selection_key if connected else None
+
+
+def _access_point_selected(point: AccessPoint, selected_key) -> bool:
+    return point.selection_key == selected_key
 
 
 def _numeric_sort_key(value: str) -> int:

@@ -65,6 +65,17 @@ before scanning. The preview marks duplicate and contained ranges, and
 distinguishes adjacent ranges that do not overlap. It does not start a scan or
 change the target list.
 
+Open **Wi-Fi channels** to view nearby access points discovered by
+NetworkManager. The table lists each BSSID, band, channel, signal percentage and
+reported bandwidth; selecting a row highlights that access point in its band
+chart. The initial view reads NetworkManager's current cache. **Refresh** asks
+NetworkManager to scan again and may request system authorization. The
+connected access point remains visible but is excluded from the channel overlap
+estimate. The estimate uses only other access points received at the current
+location; it does not measure airtime or noise, and it never changes router
+settings. Check channel availability in the router because supported and
+permitted channels vary.
+
 Use **History** to reopen or export a scan, **Compare** to inspect changes,
 **Inventory** to edit device notes, and **Security** to review findings. The
 **Columns** button controls which host details are visible in the results table.

@@ -14,6 +14,7 @@ MODULES = ("__init__.py", "actions.py", "app.py", "cli.py", "compare.py",
            "mapview.py", "models.py", "nmapxml.py", "oui.py", "profiles.py",
            "range_dialog.py", "range_model.py", "rangeview.py", "runner.py",
            "security.py", "store.py", "targets.py", "topology.py",
+           "wifi_channels.py", "wifi_scan.py", "wifi_view.py",
            "views.py", "icon.svg", "style.css")
 
 

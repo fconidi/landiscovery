@@ -22,6 +22,7 @@ from .range_dialog import show_range_dialog
 from .store import Store
 from .targets import TargetError, check_scope, parse_targets
 from .views import DiffRows, sorted_findings
+from .wifi_view import WifiPage
 
 COLUMNS = ("IP", "Hostname", "MAC", "Vendor", "Latency", "Ports", "Services", "OS")
 
@@ -383,6 +384,8 @@ def main() -> int:
             self.stack.add_titled(map_page, "map", _("Map"))
             self.map_view = MapView(on_select=self._select_map_host)
             map_page.pack_start(self.map_view, True, True, 0)
+
+            self.stack.add_titled(WifiPage(), "wifi", _("Wi-Fi channels"))
 
         def _select_map_host(self, node_id):
             host = next((h for h in self.model.rows if h.key == node_id or h.ip == node_id),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6
+
+- Add a nearby Wi-Fi channel view with access point charts, signal levels and estimated channel overlap.
+- Show the connected access point first and highlight it in its band chart; refresh requests a NetworkManager Wi-Fi scan.
+
 ## 1.0.5
 
 - Add a visual preview for IPv4 and IPv6 target ranges, including duplicate, contained and adjacent ranges.

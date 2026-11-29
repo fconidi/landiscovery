@@ -12,6 +12,10 @@ between comparable scans, and draws an **inferred** network map.
   MAC address, vendor, latency, open ports, services and operating system hints
   when the network and selected profile provide them. IPv4 and IPv6 targets are
   supported.
+- **Preview targets:** visualize IPv4 and IPv6 ranges before scanning, including
+  duplicate, contained and adjacent ranges.
+- **Inspect Wi-Fi channels:** view nearby access points and compare estimated
+  channel overlap across the 2.4, 5 and, when detected, 6 GHz bands.
 - **Choose the depth:** use `ping` for host discovery, `quick` for common ports,
   `full` for ports 1–65535 with service and OS detection, or `security` for
   selected service checks. Custom profiles can enable mDNS, SSDP, SNMP and
@@ -60,24 +64,43 @@ refused. Privileged steps request authorization through polkit. Without it,
 some fields may be unavailable and the result is marked as reduced. **Cancel**
 stops an active scan and keeps the partial result distinct from a complete one.
 
-Select **Visualize ranges** to inspect the entered IPv4 and IPv6 target ranges
-before scanning. The preview marks duplicate and contained ranges, and
-distinguishes adjacent ranges that do not overlap. It does not start a scan or
-change the target list.
+## Visual target range preview (1.0.5)
 
-Open **Wi-Fi channels** to view nearby access points discovered by
-NetworkManager. The table lists each BSSID, band, channel, signal percentage and
-reported bandwidth; selecting a row highlights that access point in its band
-chart. The initial view reads NetworkManager's current cache. **Refresh** asks
-NetworkManager to scan again and may request system authorization. Reported
-channel width shapes the chart and overlap estimate. Standard bonded centers
-are inferred when possible; otherwise the plot uses 20 MHz centered on the
-primary frequency. The actual bonded-channel center may differ. The connected
-access point remains visible but is excluded from the estimate, which uses only
-other access points received at the current location. It does not measure
-airtime or noise, and it never changes router settings. DFS channels are
-marked; check channel availability in the router because supported and
-permitted channels vary.
+Select **Visualize ranges** before scanning to inspect the entered IPv4 and IPv6
+targets. The table shows each input, its canonical network and address
+interval. Separate charts make duplicate and contained ranges visible while
+identifying adjacent ranges as touching without overlap. Each address family
+uses its own scale, so a very large network does not hide smaller ranges. This
+is a preview only: it preserves the scan targets and never starts a scan.
+
+![LAN Discovery preview of IPv4 and IPv6 target ranges, duplicates, containment and adjacency](docs/images/landiscovery-ranges.png)
+
+## Wi-Fi channel analysis (1.0.6)
+
+Open **Wi-Fi channels** to inspect access points reported by NetworkManager.
+The table includes SSID, BSSID, band, channel, frequency, signal percentage and
+reported bandwidth. Charts cover 2.4 and 5 GHz, and show 6 GHz when the adapter
+reports access points in that band. Select a table row to highlight its channel
+footprint in the chart. The axis uses the concise **Channel** label so it stays
+readable in the window.
+
+The first view reads NetworkManager's current cache. **Refresh** requests a new
+scan and may ask for system authorization. Channel footprints use the reported
+bandwidth, or 20 MHz when it is unavailable. Standard bonded-channel centers
+are inferred when possible; otherwise the primary frequency is used because
+NetworkManager does not always report the bonded center. The connected access
+point stays visible and is excluded from the neighboring-channel estimate,
+which weights overlap by the signal percentages of other access points
+received at the current location. DFS channels are marked. These estimates do
+not measure airtime, noise or signals the adapter cannot decode, and they do
+not change router settings. Check channel availability in the router because
+supported and permitted channels vary.
+
+![Nearby access points and the 2.4 GHz Wi-Fi channel chart](docs/images/landiscovery-wifi-24ghz.png)
+
+![Nearby access points and the 5 GHz Wi-Fi channel chart](docs/images/landiscovery-wifi-5ghz.png)
+
+## Further use
 
 Use **History** to reopen or export a scan, **Compare** to inspect changes,
 **Inventory** to edit device notes, and **Security** to review findings. The
